@@ -66,19 +66,19 @@ struct MainContentView: View {
     private var currentView: some View {
         switch appState.currentView {
         case .dashboard:
-            DashboardView()
+            DashboardView_Full()
                 .environmentObject(appState)
         case .analytics:
-            AnalyticsView()
+            AnalyticsView_Full()
                 .environmentObject(appState)
         case .terminal:
-            TerminalView()
+            TerminalView_Full()
                 .environmentObject(appState)
         case .liveMonitoring:
-            LiveMonitoringView()
+            LiveMonitoringView_Full()
                 .environmentObject(appState)
         case .settings:
-            SettingsPanel()
+            SettingsPanel_Full()
                 .environmentObject(appState)
         }
     }
@@ -172,77 +172,7 @@ struct ErrorStateView: View {
 }
 
 // MARK: - 占位符视图（待实现）
-struct DashboardView: View {
-    @EnvironmentObject var appState: AppState
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Dashboard")
-                    .font(.headline)
-
-                if let stats = appState.stats {
-                    // 圆形进度图
-                    VStack(spacing: 8) {
-                        ZStack {
-                            Circle()
-                                .stroke(Color.gray.opacity(0.2), lineWidth: 8)
-
-                            Circle()
-                                .trim(from: 0, to: stats.percentageUsed / 100)
-                                .stroke(stats.usageStatus.color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-
-                            VStack(spacing: 4) {
-                                Text("\(Int(stats.percentageUsed))%")
-                                    .font(.system(size: 32, weight: .bold, design: .monospaced))
-                                Text("This Period")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .frame(height: 200)
-                    }
-
-                    // 关键指标
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        StatItemView(label: "Plan", value: stats.currentPlan.displayName)
-                        StatItemView(label: "Burn Rate", value: String(format: "%.1f tk/hr", stats.burnRate))
-                        StatItemView(label: "Limit", value: "\(stats.tokenLimit) tokens")
-                        StatItemView(label: "Used", value: "\(stats.totalTokens) tokens")
-                    }
-                } else {
-                    Text("No data available")
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-            }
-            .padding(16)
-        }
-    }
-}
-
-struct StatItemView: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Text(value)
-                .font(.system(.body, design: .monospaced))
-        }
-        .padding(12)
-        .background(Color(.controlBackgroundColor))
-        .cornerRadius(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.2)))
-    }
-}
-
-struct AnalyticsView: View {
+struct AnalyticsView_Full: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
@@ -255,7 +185,7 @@ struct AnalyticsView: View {
     }
 }
 
-struct TerminalView: View {
+struct TerminalView_Full: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
@@ -268,7 +198,7 @@ struct TerminalView: View {
     }
 }
 
-struct LiveMonitoringView: View {
+struct LiveMonitoringView_Full: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
@@ -281,7 +211,7 @@ struct LiveMonitoringView: View {
     }
 }
 
-struct SettingsPanel: View {
+struct SettingsPanel_Full: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
