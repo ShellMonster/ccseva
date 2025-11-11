@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import Combine
 
 // MARK: - Terminal视图
 struct TerminalView_Full: View {

@@ -171,7 +171,7 @@ struct SimpleChartView: View {
                 } else {
                     // 柱状图
                     let barWidth = (plotWidth / CGFloat(max(1, dataPoints.count))) * 0.7
-                    for (index, point) in points.enumerated() {
+                    for (_, point) in points.enumerated() {
                         let rect = CGRect(
                             x: point.x - barWidth / 2,
                             y: point.y,

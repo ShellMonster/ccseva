@@ -153,7 +153,7 @@ struct ChartPoint: Identifiable {
 }
 
 // MARK: - 菜单栏显示模式
-enum DisplayMode: String, Codable {
+enum DisplayMode: String, Codable, CaseIterable, Hashable {
     case percentage = "percentage"
     case cost = "cost"
     case alternate = "alternate"
