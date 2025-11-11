@@ -10,6 +10,7 @@ struct RawUsageEntry: Codable {
 	let costUSD: Double?
 	let sessionId: String?
 	let version: String?
+	let type: String?  // 消息类型 (user/assistant)
 
 	enum CodingKeys: String, CodingKey {
 		case timestamp
@@ -17,15 +18,18 @@ struct RawUsageEntry: Codable {
 		case costUSD = "costUSD"
 		case sessionId
 		case version
+		case type
 	}
 
 	struct MessageData: Codable {
-		let usage: TokenUsage
+		let usage: TokenUsage?
 		let model: String?
+		let id: String?
 
 		enum CodingKeys: String, CodingKey {
 			case usage
 			case model
+			case id
 		}
 	}
 
@@ -125,31 +129,39 @@ class CCUsageService: ObservableObject {
 		return paths
 	}
 
-	// 查找所有usage JSONL文件
+	// 查找所有usage JSONL文件（递归）
 	private func findUsageFiles() throws -> [URL] {
 		let fileManager = FileManager.default
 		var files: [URL] = []
+
+		// 递归函数来遍历目录树
+		func findJSONLFilesRecursively(in directory: URL) -> [URL] {
+			var foundFiles: [URL] = []
+			do {
+				let contents = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+				for item in contents {
+					if item.pathExtension == "jsonl" {
+						// 找到JSONL文件
+						foundFiles.append(item)
+					} else if item.hasDirectoryPath {
+						// 递归查找子目录
+						foundFiles.append(contentsOf: findJSONLFilesRecursively(in: item))
+					}
+				}
+			} catch {
+				// 忽略无法访问的目录
+			}
+			return foundFiles
+		}
 
 		for claudePath in getClaudePaths() {
 			let projectsDir = "\(claudePath)/projects"
 			let projectsURL = URL(fileURLWithPath: projectsDir)
 
-			if let contents = try? fileManager.contentsOfDirectory(at: projectsURL, includingPropertiesForKeys: nil) {
-				for item in contents {
-					// 查找所有*.jsonl文件
-					if item.pathExtension == "jsonl" {
-						files.append(item)
-					} else if item.hasDirectoryPath {
-						// 递归查找子目录
-						if let subContents = try? fileManager.contentsOfDirectory(at: item, includingPropertiesForKeys: nil) {
-							for subItem in subContents {
-								if subItem.pathExtension == "jsonl" {
-									files.append(subItem)
-								}
-							}
-						}
-					}
-				}
+			// 检查projects目录是否存在
+			var isDirectory: ObjCBool = false
+			if fileManager.fileExists(atPath: projectsURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
+				files.append(contentsOf: findJSONLFilesRecursively(in: projectsURL))
 			}
 		}
 
@@ -188,8 +200,13 @@ class CCUsageService: ObservableObject {
 						// 解析时间戳
 						guard let timestamp = dateFormatter.date(from: rawEntry.timestamp) else { continue }
 
+						// 跳过没有usage数据的条目（比如user消息）
+						guard let usage = rawEntry.message.usage else { continue }
+
+						// 跳过没有模型信息的条目
+						guard rawEntry.message.model != nil else { continue }
+
 						// 提取令牌数据
-						let usage = rawEntry.message.usage
 						let inputTokens = usage.input_tokens ?? 0
 						let outputTokens = usage.output_tokens ?? 0
 						let cacheCreationTokens = usage.cache_creation_input_tokens ?? 0
@@ -207,7 +224,7 @@ class CCUsageService: ObservableObject {
 
 						allEntries.append(entry)
 					} catch {
-						// 跳过无效行
+						// 跳过无效行或无法解析的条目
 						continue
 					}
 				}
