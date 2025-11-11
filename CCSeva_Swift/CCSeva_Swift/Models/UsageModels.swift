@@ -145,7 +145,7 @@ struct ChartPoint: Identifiable {
     let id = UUID()
     let date: Date
     let value: Double
-    let formattedDate: String {
+    var formattedDate: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MM/dd"
         return formatter.string(from: date)

@@ -34,7 +34,7 @@ enum TimeRange: String, CaseIterable {
         }
     }
 
-    func numberOfDays: Int {
+    var numberOfDays: Int {
         switch self {
         case .today: return 1
         case .sevenDays: return 7
