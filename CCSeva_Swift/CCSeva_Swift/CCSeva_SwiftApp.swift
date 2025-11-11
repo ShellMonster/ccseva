@@ -6,16 +6,35 @@
 //
 
 import SwiftUI
-import CoreData
 
 @main
 struct CCSeva_SwiftApp: App {
-    let persistenceController = PersistenceController.shared
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
-        }
+        // 隐藏默认窗口，使用AppDelegate管理菜单栏和Popover
+        Settings { EmptyView() }
+    }
+}
+
+// MARK: - AppDelegate for macOS
+class AppDelegate: NSObject, NSApplicationDelegate {
+    var statusBarController: StatusBarController?
+    var appState: AppState!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // 初始化全局状态
+        appState = AppState()
+
+        // 创建菜单栏控制器
+        statusBarController = StatusBarController(appState: appState)
+
+        // 请求通知权限
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // 关闭Popover窗口后应用继续运行
+        return false
     }
 }
