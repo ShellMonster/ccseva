@@ -31,7 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController = StatusBarController(appState: appState)
 
         // 请求通知权限
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

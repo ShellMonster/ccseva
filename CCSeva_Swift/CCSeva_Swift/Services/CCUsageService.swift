@@ -105,7 +105,6 @@ class CCUsageService: ObservableObject {
             return formatter.string(from: entry.timestamp)
         }
 
-        let calendar = Calendar.current
         let sortedKeys = groupedByDay.keys.sorted()
 
         return sortedKeys.compactMap { dateKey in
