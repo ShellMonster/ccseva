@@ -171,58 +171,6 @@ struct ErrorStateView: View {
     }
 }
 
-// MARK: - 占位符视图（待实现）
-struct AnalyticsView_Full: View {
-    @EnvironmentObject var appState: AppState
-
-    var body: some View {
-        VStack {
-            Text("Analytics - Coming Soon")
-                .font(.headline)
-            Spacer()
-        }
-        .padding(16)
-    }
-}
-
-struct TerminalView_Full: View {
-    @EnvironmentObject var appState: AppState
-
-    var body: some View {
-        VStack {
-            Text("Terminal - Coming Soon")
-                .font(.headline)
-            Spacer()
-        }
-        .padding(16)
-    }
-}
-
-struct LiveMonitoringView_Full: View {
-    @EnvironmentObject var appState: AppState
-
-    var body: some View {
-        VStack {
-            Text("Live Monitoring - Coming Soon")
-                .font(.headline)
-            Spacer()
-        }
-        .padding(16)
-    }
-}
-
-struct SettingsPanel_Full: View {
-    @EnvironmentObject var appState: AppState
-
-    var body: some View {
-        VStack {
-            Text("Settings - Coming Soon")
-                .font(.headline)
-            Spacer()
-        }
-        .padding(16)
-    }
-}
 
 // MARK: - 视图扩展
 extension View {
