@@ -24,8 +24,8 @@ class CCUsageService: ObservableObject {
         defer { isLoading = false }
 
         do {
-            // 加载所有使用数据
-            let entries = try JSONLParser.loadAllUsageData()
+            // 优先尝试使用 ccusage 命令
+            let entries = try await loadFromCCUsageCommand()
             guard !entries.isEmpty else {
                 throw NSError(domain: "CCUsageService", code: 1, userInfo: [
                     NSLocalizedDescriptionKey: "未找到任何使用数据"
@@ -48,6 +48,100 @@ class CCUsageService: ObservableObject {
             self.error = error
             throw error
         }
+    }
+
+    // 通过 ccusage 命令获取数据
+    private func loadFromCCUsageCommand() async throws -> [UsageEntry] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["ccusage", "blocks", "--json"]
+
+        let pipe = Pipe()
+        let errorPipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = errorPipe
+
+        try process.run()
+        process.waitUntilExit()
+
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard !data.isEmpty else {
+            throw NSError(domain: "CCUsageService", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "ccusage 命令没有返回数据"
+            ])
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        // 尝试解析为会话块数组
+        do {
+            let blocks = try decoder.decode([[String: AnyCodable]].self, from: data)
+            return parseBlocksToEntries(blocks)
+        } catch {
+            // 如果是其他格式，尝试作为日志行解析
+            let content = String(data: data, encoding: .utf8) ?? ""
+            let lines = content.components(separatedBy: "\n")
+
+            var entries: [UsageEntry] = []
+            for line in lines {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty else { continue }
+
+                if let lineData = trimmed.data(using: .utf8) {
+                    do {
+                        let entry = try decoder.decode(UsageEntry.self, from: lineData)
+                        entries.append(entry)
+                    } catch {
+                        continue
+                    }
+                }
+            }
+
+            guard !entries.isEmpty else {
+                throw NSError(domain: "CCUsageService", code: 3, userInfo: [
+                    NSLocalizedDescriptionKey: "无法解析 ccusage 数据"
+                ])
+            }
+
+            return entries
+        }
+    }
+
+    // 将块数据转换为使用项
+    private func parseBlocksToEntries(_ blocks: [[String: AnyCodable]]) -> [UsageEntry] {
+        var entries: [UsageEntry] = []
+
+        for block in blocks {
+            guard let entriesData = block["entries"]?.value as? [[String: AnyCodable]] else { continue }
+
+            for entryData in entriesData {
+                guard let timestamp = entryData["timestamp"]?.value as? String,
+                      let model = entryData["model"]?.value as? String else { continue }
+
+                let inputTokens = entryData["input_tokens"]?.value as? Int ?? 0
+                let outputTokens = entryData["output_tokens"]?.value as? Int ?? 0
+                let cacheCreationTokens = entryData["cache_creation_tokens"]?.value as? Int ?? 0
+                let cacheReadTokens = entryData["cache_read_tokens"]?.value as? Int ?? 0
+                let costUSD = entryData["cost_usd"]?.value as? Double ?? 0
+
+                let dateFormatter = ISO8601DateFormatter()
+                guard let date = dateFormatter.date(from: timestamp) else { continue }
+
+                let entry = UsageEntry(
+                    timestamp: date,
+                    model: model,
+                    inputTokens: inputTokens,
+                    outputTokens: outputTokens,
+                    cacheCreationTokens: cacheCreationTokens,
+                    cacheReadTokens: cacheReadTokens,
+                    costUSD: costUSD
+                )
+                entries.append(entry)
+            }
+        }
+
+        return entries
     }
 
     // MARK: - 私有计算方法
