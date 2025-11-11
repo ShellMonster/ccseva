@@ -24,6 +24,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var appState: AppState!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSLog("=== applicationDidFinishLaunching called ===")
+        writeDebugLog("=== applicationDidFinishLaunching called ===")
         // 初始化全局状态
         appState = AppState()
 

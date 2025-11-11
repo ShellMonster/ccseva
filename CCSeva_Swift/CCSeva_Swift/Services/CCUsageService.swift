@@ -56,8 +56,10 @@ class CCUsageService: ObservableObject {
 	// 获取使用统计（带缓存）
 	@MainActor
 	func fetchUsageStats() async throws -> UsageStats {
+		writeDebugLog("=== fetchUsageStats() called ===")
 		// 检查缓存
 		if let cached = cache, Date().timeIntervalSince(cached.timestamp) < cacheDuration {
+			writeDebugLog("Returning cached data")
 			return cached.stats
 		}
 
@@ -66,6 +68,7 @@ class CCUsageService: ObservableObject {
 
 		do {
 			// 加载会话块数据（使用直接JSONL解析）
+			writeDebugLog("Starting loadSessionBlockData()...")
 			let sessionBlocks = try await loadSessionBlockData()
 			guard !sessionBlocks.isEmpty else {
 				throw NSError(domain: "CCUsageService", code: 1, userInfo: [
@@ -100,20 +103,25 @@ class CCUsageService: ObservableObject {
 
 		// 检查环境变量CLAUDE_CONFIG_DIR
 		if let envPath = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"] {
+			writeDebugLog("CLAUDE_CONFIG_DIR: \(envPath)")
 			let envPaths = envPath.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
 			for envPath in envPaths {
 				let projectsPath = "\(envPath)/projects"
 				if fileManager.fileExists(atPath: projectsPath) {
+					writeDebugLog("✓ Found projects path: \(projectsPath)")
 					paths.append(envPath)
 				}
 			}
 			if !paths.isEmpty {
 				return paths
 			}
+		} else {
+			writeDebugLog("CLAUDE_CONFIG_DIR not set")
 		}
 
 		// 使用默认路径
 		let homeDir = fileManager.homeDirectoryForCurrentUser.path
+		writeDebugLog("Home directory: \(homeDir)")
 		let defaultPaths = [
 			"\(homeDir)/.config/claude",  // 新默认路径
 			"\(homeDir)/.claude"           // 旧默认路径
@@ -121,11 +129,16 @@ class CCUsageService: ObservableObject {
 
 		for path in defaultPaths {
 			let projectsPath = "\(path)/projects"
+			writeDebugLog("Checking: \(projectsPath)")
 			if fileManager.fileExists(atPath: projectsPath) {
+				writeDebugLog("✓ Found projects path: \(projectsPath)")
 				paths.append(path)
+			} else {
+				writeDebugLog("✗ Not found: \(projectsPath)")
 			}
 		}
 
+		writeDebugLog("Final Claude paths: \(paths)")
 		return paths
 	}
 
@@ -135,43 +148,64 @@ class CCUsageService: ObservableObject {
 		var files: [URL] = []
 
 		// 递归函数来遍历目录树
-		func findJSONLFilesRecursively(in directory: URL) -> [URL] {
+		func findJSONLFilesRecursively(in directory: URL, depth: Int = 0) -> [URL] {
 			var foundFiles: [URL] = []
+			let indent = String(repeating: "  ", count: depth)
+			writeDebugLog("\(indent)Scanning: \(directory.path)")
+
 			do {
 				let contents = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+				writeDebugLog("\(indent)Found \(contents.count) items")
+
 				for item in contents {
 					if item.pathExtension == "jsonl" {
 						// 找到JSONL文件
+						writeDebugLog("\(indent)✓ Found JSONL: \(item.lastPathComponent)")
 						foundFiles.append(item)
 					} else if item.hasDirectoryPath {
 						// 递归查找子目录
-						foundFiles.append(contentsOf: findJSONLFilesRecursively(in: item))
+						foundFiles.append(contentsOf: findJSONLFilesRecursively(in: item, depth: depth + 1))
 					}
 				}
 			} catch {
+				writeDebugLog("\(indent)✗ Error accessing directory: \(error)")
 				// 忽略无法访问的目录
 			}
 			return foundFiles
 		}
 
-		for claudePath in getClaudePaths() {
+		let claudePaths = getClaudePaths()
+		writeDebugLog("Processing \(claudePaths.count) Claude paths")
+
+		for claudePath in claudePaths {
 			let projectsDir = "\(claudePath)/projects"
 			let projectsURL = URL(fileURLWithPath: projectsDir)
+			writeDebugLog("Checking projects directory: \(projectsDir)")
 
 			// 检查projects目录是否存在
 			var isDirectory: ObjCBool = false
 			if fileManager.fileExists(atPath: projectsURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
-				files.append(contentsOf: findJSONLFilesRecursively(in: projectsURL))
+				writeDebugLog("✓ Projects directory exists")
+				let foundFiles = findJSONLFilesRecursively(in: projectsURL)
+				writeDebugLog("Found \(foundFiles.count) JSONL files in this path")
+				files.append(contentsOf: foundFiles)
+			} else {
+				writeDebugLog("✗ Projects directory does not exist or is not a directory")
 			}
 		}
 
+		writeDebugLog("Total JSONL files found: \(files.count)")
 		return files
 	}
 
 	// 加载会话块数据（核心逻辑 - 完全复制ccusage实现）
 	private func loadSessionBlockData() async throws -> [SessionBlock] {
+		writeDebugLog("Starting loadSessionBlockData()")
 		let usageFiles = try findUsageFiles()
+		writeDebugLog("Found \(usageFiles.count) JSONL files")
+
 		guard !usageFiles.isEmpty else {
+			writeDebugLog("✗ No JSONL files found!")
 			throw NSError(domain: "CCUsageService", code: 1, userInfo: [
 				NSLocalizedDescriptionKey: "未找到使用数据文件。请确保Claude Code已配置。"
 			])
@@ -180,13 +214,19 @@ class CCUsageService: ObservableObject {
 		// 收集所有使用条目
 		var allEntries: [LoadedUsageEntry] = []
 		let dateFormatter = ISO8601DateFormatter()
+		var totalLines = 0
+		var validEntries = 0
 
 		for fileURL in usageFiles {
+			writeDebugLog("Processing file: \(fileURL.lastPathComponent)")
 			do {
 				let content = try String(contentsOf: fileURL, encoding: .utf8)
 				let lines = content.components(separatedBy: .newlines)
+				writeDebugLog("  Total lines: \(lines.count)")
 
+				var fileEntries = 0
 				for line in lines {
+					totalLines += 1
 					let trimmed = line.trimmingCharacters(in: .whitespaces)
 					guard !trimmed.isEmpty else { continue }
 
@@ -198,13 +238,22 @@ class CCUsageService: ObservableObject {
 						let rawEntry = try decoder.decode(RawUsageEntry.self, from: data)
 
 						// 解析时间戳
-						guard let timestamp = dateFormatter.date(from: rawEntry.timestamp) else { continue }
+						guard let timestamp = dateFormatter.date(from: rawEntry.timestamp) else {
+							writeDebugLog("    ✗ Failed to parse timestamp")
+							continue
+						}
 
 						// 跳过没有usage数据的条目（比如user消息）
-						guard let usage = rawEntry.message.usage else { continue }
+						guard let usage = rawEntry.message.usage else {
+							writeDebugLog("    ⊘ Skipping entry without usage (type: \(rawEntry.type ?? "unknown"))")
+							continue
+						}
 
 						// 跳过没有模型信息的条目
-						guard rawEntry.message.model != nil else { continue }
+						guard let model = rawEntry.message.model else {
+							writeDebugLog("    ✗ Skipping entry without model")
+							continue
+						}
 
 						// 提取令牌数据
 						let inputTokens = usage.input_tokens ?? 0
@@ -219,27 +268,35 @@ class CCUsageService: ObservableObject {
 							cacheCreationInputTokens: cacheCreationTokens,
 							cacheReadInputTokens: cacheReadTokens,
 							costUSD: rawEntry.costUSD ?? 0,
-							model: rawEntry.message.model ?? "unknown"
+							model: model
 						)
 
 						allEntries.append(entry)
+						fileEntries += 1
+						validEntries += 1
 					} catch {
+						writeDebugLog("    ⊘ Failed to parse JSON: \(error.localizedDescription)")
 						// 跳过无效行或无法解析的条目
 						continue
 					}
 				}
+				writeDebugLog("  Valid entries from this file: \(fileEntries)")
 			} catch {
+				writeDebugLog("✗ Failed to read file: \(error.localizedDescription)")
 				// 跳过无法读取的文件
 				continue
 			}
 		}
 
+		writeDebugLog("Summary - Total lines: \(totalLines), Valid entries: \(validEntries)")
 		guard !allEntries.isEmpty else {
+			writeDebugLog("✗ No valid entries found in any file!")
 			throw NSError(domain: "CCUsageService", code: 2, userInfo: [
 				NSLocalizedDescriptionKey: "无法从JSONL文件中解析任何数据"
 			])
 		}
 
+		writeDebugLog("✓ Successfully loaded \(allEntries.count) entries, creating session blocks")
 		// 识别会话块
 		return identifySessionBlocks(allEntries)
 	}

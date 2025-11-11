@@ -22,11 +22,15 @@ class AppState: ObservableObject {
 
     // MARK: - 初始化
     init() {
+        // DEBUG: 记录初始化
+        writeDebugLog("AppState.init() called")
+
         // 从磁盘加载设置
         self.preferences = SettingsService.loadPreferences()
 
         // 立即加载一次数据
         Task {
+            writeDebugLog("Starting refreshData() task")
             await self.refreshData()
         }
 
@@ -41,12 +45,15 @@ class AppState: ObservableObject {
 
     // 刷新数据
     func refreshData() async {
+        writeDebugLog("refreshData() called")
         isLoading = true
         defer { isLoading = false }
 
         do {
+            writeDebugLog("Calling usageService.fetchUsageStats()")
             self.stats = try await usageService.fetchUsageStats()
             self.currentError = nil
+            writeDebugLog("✓ Successfully loaded stats")
 
             // 触发通知检查
             if let stats = stats {
@@ -54,6 +61,7 @@ class AppState: ObservableObject {
             }
         } catch {
             self.currentError = error.localizedDescription
+            writeDebugLog("✗ Error loading data: \(error)")
             print("❌ 数据加载失败: \(error)")
         }
     }
